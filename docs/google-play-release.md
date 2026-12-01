@@ -4,12 +4,12 @@ This repo is a Flutter plugin/SDK repo, so Flutter keeps the runnable demo app i
 
 `example/`
 
-For Google Play, that `example/` directory is the Android application module we are publishing as `ForeverBetter Connect`. The word "example" is a Flutter project-layout convention here; the release signing key, package id, and generated `.aab` are real release artifacts.
+For Google Play, that `example/` directory is the Android application module we are publishing as `wellnizz`. The word "example" is a Flutter project-layout convention here; the release signing key, package id, and generated `.aab` are real release artifacts.
 
 Current planned Play identity:
 
-- App name: `ForeverBetter Connect`
-- Package name: `xyz.foreverbetter.connect`
+- App name: `wellnizz`
+- Package name: `com.wellnizz.connect`
 - Developer support email: `james@foreverbetter.xyz`
 - Release artifact: `example/build/app/outputs/bundle/release/app-release.aab`
 
@@ -65,7 +65,7 @@ This creates:
 
 In Play Console, create a new app with:
 
-- App name: `ForeverBetter Connect`
+- App name: `wellnizz`
 - Default language: English
 - App or game: App
 - Free or paid: Free, unless pricing is already decided

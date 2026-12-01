@@ -1,9 +1,9 @@
-# ForeverBetter Connect — Play Console Submission Content
+# wellnizz — Play Console Submission Content
 
 Copy/paste content for every Play Console form blocking production.
-App: **ForeverBetter Connect** · Package: `com.foreverbetterhealthconnect.myapp`
+App: **wellnizz** · Package: `com.foreverbetterhealthconnect.myapp`
 Support email: `james@foreverbetter.xyz`
-Production API: `https://fb-health-api.fly.dev` (from `health-api-service/fly.toml`)
+Production API: `https://app.wellnizz.com`
 
 ---
 
@@ -16,10 +16,10 @@ uses the OTP flow the API already exposes:
 and uploaded to the internal track.
 
 Reviewer sign-in is solved without a mailbox: the API has a review-login bypass
-(`src/connectors/supabase-auth.ts`) that returns a real session for a fixed
-email+code. Review user `play-review@foreverbetter.xyz` exists in Supabase; the
-bypass is deployed and verified on `https://fb-health-api.fly.dev`. Credentials
-are in §2.
+(`src/connectors/otp.ts`, env-gated by `REVIEW_LOGIN_EMAIL` / `REVIEW_LOGIN_CODE`)
+that returns a real session for a fixed email+code with no email sent. The
+reviewer account is `test@wellnizz.com`; the bypass is deployed and verified on
+`https://app.wellnizz.com`. Credentials are in §2.
 
 ---
 
@@ -27,19 +27,19 @@ are in §2.
 
 **App name (30 char max)**
 ```
-ForeverBetter Connect
+wellnizz
 ```
 
 **Short description (80 char max)**
 ```
-Securely sync your wearable and Health Connect data to your ForeverBetter account.
+Securely sync your wearable and Health Connect data to your wellnizz account.
 ```
 (79 chars — fits.)
 
 **Full description (4000 char max)**
 ```
-ForeverBetter Connect securely syncs your wearable and health data into your
-ForeverBetter account so your activity, sleep, heart, and body metrics live in
+wellnizz securely syncs your wearable and health data into your
+wellnizz account so your activity, sleep, heart, and body metrics live in
 one place.
 
 The app connects to Android Health Connect (and supported wearables) and, with
@@ -50,7 +50,7 @@ personalized wellness insights stay up to date without manual exports.
 WHAT IT DOES
 • Connects to Health Connect on your device
 • Reads only the data types you approve
-• Syncs securely in the background to your ForeverBetter account
+• Syncs securely in the background to your wellnizz account
 • Lets you pause, stop, or disconnect sync at any time
 
 DATA YOU CONTROL
@@ -60,17 +60,17 @@ DATA YOU CONTROL
 • Data is transmitted over encrypted connections
 
 WELLNESS, NOT MEDICAL
-ForeverBetter Connect is a wellness and data-sync tool. It is not a medical
+wellnizz is a wellness and data-sync tool. It is not a medical
 device and does not diagnose, treat, or prevent any disease.
 
-Access requires a ForeverBetter account.
+Access requires a wellnizz account.
 ```
 
 **App icon**: `docs/play-assets/icon-512.png` — 512×512, 32-bit PNG. ✅ generated.
 **Feature graphic**: `docs/play-assets/feature-graphic-1024x500.png` — 1024×500. ✅ generated.
 **Phone screenshots**: `docs/play-assets/screenshot-1-connect.png`,
 `screenshot-2-permissions.png`, `screenshot-3-syncing.png` — 1080×2160 each. ✅ generated.
-> These are clean brand-styled placeholders (ForeverBetter paper/ink/red palette).
+> These are clean brand-styled placeholders (wellnizz paper/ink/red palette).
 > Swap for real device captures when you have a working login build — Google
 > prefers genuine screenshots, but these pass the upload requirements.
 
@@ -81,31 +81,25 @@ Access requires a ForeverBetter account.
 The app has a login wall. A Play reviewer cannot read an emailed OTP, so the API
 has a **review-login bypass**: the review email plus a fixed code returns a real
 session with no email sent (env-gated by `REVIEW_LOGIN_EMAIL` /
-`REVIEW_LOGIN_CODE`, live on `fb-health-api.fly.dev`). Verified in production.
+`REVIEW_LOGIN_CODE`, live on `app.wellnizz.com`). Verified in production.
 
 Select: **"All or some functionality is restricted"** → add one instruction:
 
 - **Name**: `Reviewer sign-in`
 - **How to access**:
 ```
-The app signs in with a Host URL, an email, and a one-time code.
+The app signs in with an email and a one-time code.
 Use the review credentials below (no email inbox needed — the code is fixed
 for this review account).
 
-1. On the launch screen, enter Host:
-   https://fb-health-api.fly.dev
-2. Enter Email:
-   play-review@foreverbetter.xyz
-3. Tap "Send code".
-4. Enter code:
-   520813
-5. Tap "Verify & Connect", then approve the Health Connect permissions to
+1. Enter Email:
+   test@wellnizz.com
+2. Tap "Send code".
+3. Enter code:
+   52595591
+4. Tap "Verify & Connect", then approve the Health Connect permissions to
    see background sync activate.
 ```
-> The review code `520813` is a Fly secret on `fb-health-api`. Rotate it after
-> review with:
-> `fly secrets set REVIEW_LOGIN_CODE=<newcode> -a fb-health-api`
-> To disable the bypass entirely: `fly secrets unset REVIEW_LOGIN_EMAIL REVIEW_LOGIN_CODE -a fb-health-api`.
 > Real users are unaffected — they get a genuine emailed OTP.
 
 ---
@@ -154,8 +148,8 @@ Read access:
 
 **Justification (per Google's prompt — one clear statement):**
 ```
-ForeverBetter Connect reads the health and fitness data types the user explicitly
-approves in Health Connect and syncs them to the user's own ForeverBetter account
+wellnizz reads the health and fitness data types the user explicitly
+approves in Health Connect and syncs them to the user's own wellnizz account
 to power their personalized wellness dashboard and insights.
 
 All access is user-initiated and permission-gated through the Health Connect
@@ -177,14 +171,14 @@ https://foreverbetter.xyz/privacy
 >    `privacy@betterforever.xyz` — inconsistent with `foreverbetter.xyz`. Confirm
 >    which domain is live and that `/privacy` actually resolves there.
 > 2. The current text covers biomarkers, genomics, and payments but says nothing
->    about **Health Connect, wearable sync, or the ForeverBetter Connect app**.
+>    about **Health Connect, wearable sync, or the wellnizz app**.
 >    Google requires the policy to disclose Health Connect data handling,
 >    retention, and deletion. Add a section before submitting. Draft:
 > ```
-> ForeverBetter Connect (Android)
-> The ForeverBetter Connect app reads health and fitness data from Android
+> wellnizz (Android)
+> The wellnizz app reads health and fitness data from Android
 > Health Connect that you explicitly authorize (activity, heart, sleep, body,
-> and related metrics) and syncs it to your ForeverBetter account. Access is
+> and related metrics) and syncs it to your wellnizz account. Access is
 > permission-gated and user-initiated. Data is transmitted over encrypted
 > connections, is never sold, and is never used for advertising. You can stop
 > syncing or disconnect at any time in the app or in Health Connect settings,
@@ -256,10 +250,10 @@ per Health Connect permission, Purpose = App functionality.
 ## Status checklist
 
 Resolved from repo analysis:
-- ✅ **Host URL**: `https://fb-health-api.fly.dev` (from `fly.toml`).
+- ✅ **Host URL**: `https://app.wellnizz.com`.
 - ✅ **Login flow**: app switched to email OTP; rebuilt as versionCode 3, on internal track.
 - ✅ **Reviewer sign-in**: bypass deployed + verified in prod. Creds in §2
-  (`play-review@foreverbetter.xyz` / `520813`).
+  (`test@wellnizz.com` / `52595591`).
 - ✅ **Store graphics**: icon, feature graphic, 3 screenshots generated in
   `docs/play-assets/`.
 - ✅ **Store listing copy**: written above.

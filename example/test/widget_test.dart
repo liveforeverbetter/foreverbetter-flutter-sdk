@@ -11,12 +11,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_wearables_health_sdk_example/main.dart';
 
 void main() {
-  testWidgets('renders the ForeverBetter Connect app shell', (WidgetTester tester) async {
+  testWidgets('renders the wellnizz app shell', (WidgetTester tester) async {
     // Build our app and trigger a frame.
     await tester.pumpWidget(const MyApp());
 
-    expect(find.text('ForeverBetter Connect'), findsOneWidget);
-    expect(find.text('Host (e.g. https://api.example.com)'), findsOneWidget);
-    expect(find.text('Invitation Code'), findsOneWidget);
+    expect(find.text('wellnizz'), findsOneWidget);
+    // The server host field was removed: users sign in with email only.
+    expect(find.text('Host (e.g. https://api.example.com)'), findsNothing);
+    expect(find.text('Email'), findsOneWidget);
   });
 }

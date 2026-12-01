@@ -164,7 +164,7 @@ For testing on Samsung devices, enable Developer Mode in Samsung Health: Setting
 ### 1. Configure (once at app start)
 
 ```dart
-// ForeverBetter apps: no host needed — defaults to https://api.foreverbetter.xyz
+// ForeverBetter apps: no host needed — defaults to the hosted wearable sync API.
 await OpenWearablesHealthSdk.configure();
 
 // Custom or self-hosted OpenWearables backend:

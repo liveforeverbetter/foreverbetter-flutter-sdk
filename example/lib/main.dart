@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,29 +10,26 @@ import 'package:open_wearables_health_sdk/health_data_type.dart';
 import 'package:open_wearables_health_sdk/open_wearables_health_sdk.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
-// The ForeverBetter health API host, used for the email OTP sign-in calls
-// below. Device sync goes through the SDK, which defaults to the same host.
 const String _apiHost = OpenWearablesHealthSdkConfig.defaultHost;
 
-// Open Wearables design tokens
 class OWColors {
-  static const background = Color(0xFF09090B); // zinc-950
-  static const surface = Color(0xFF18181B); // zinc-900
-  static const surfaceLight = Color(0xFF27272A); // zinc-800
-  static const border = Color(0xFF27272A); // zinc-800
-  static const borderSubtle = Color(0xFF18181B); // zinc-900
-  static const textPrimary = Color(0xFFFFFFFF);
-  static const textSecondary = Color(0xFFA1A1AA); // zinc-400
-  static const textLabel = Color(0xFFD4D4D8); // zinc-300
-  static const textMuted = Color(0xFF71717A); // zinc-500
-  static const textFooter = Color(0xFF52525B); // zinc-600
-  static const accent = Color(0xFFE4E4E7); // zinc-200
-  static const accentIndigo = Color(0xFF6366F1); // indigo
-  static const success = Color(0xFF4ADE80); // green-400
-  static const error = Color(0xFFEF4444); // red-500
-  static const buttonBg = Color(0xFFFFFFFF);
-  static const buttonText = Color(0xFF000000);
-  static const buttonHover = Color(0xFFE4E4E7); // zinc-200
+  static const background = Color(0xFFFBF9F5);
+  static const surface = Color(0xFFFFFFFF);
+  static const surfaceLight = Color(0xFFF6F3EE);
+  static const border = Color(0xFFE6E1D8);
+  static const borderSubtle = Color(0xFFF0EDE7);
+  static const textPrimary = Color(0xFF0E0E0E);
+  static const textSecondary = Color(0xFF6B675F);
+  static const textLabel = Color(0xFF4A4640);
+  static const textMuted = Color(0xFF9B9790);
+  static const textFooter = Color(0xFFB5B1A9);
+  static const accent = Color(0xFFDF1E39);
+  static const accentLight = Color(0xFFFF6A7C);
+  static const success = Color(0xFF16A34A);
+  static const error = Color(0xFFDF1E39);
+  static const buttonBg = Color(0xFF0E0E0E);
+  static const buttonText = Color(0xFFFBF9F5);
+  static const buttonHover = Color(0xFF2A2A2A);
 }
 
 void main() async {
@@ -81,13 +79,13 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'ForeverBetter Connect',
+      title: 'wellnizz',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        brightness: Brightness.dark,
+        brightness: Brightness.light,
         colorScheme: ColorScheme.fromSeed(
           seedColor: OWColors.accent,
-          brightness: Brightness.dark,
+          brightness: Brightness.light,
           surface: OWColors.background,
         ),
         scaffoldBackgroundColor: OWColors.background,
@@ -128,6 +126,7 @@ class _HomePageState extends State<HomePage> {
   bool _isSignedIn = false;
   bool _isAuthorized = false;
   bool _isSyncing = false;
+  bool _agentSyncPrompted = false;
 
   // Sync days back selection
   int? _syncDaysBack; // null = full sync
@@ -234,11 +233,14 @@ class _HomePageState extends State<HomePage> {
         _checkStatus();
         _setStatus('Session restored');
       }
+      if (hasUserId && hasAccessToken) {
+        unawaited(_fulfillAgentSyncRequest());
+      }
 
       if (Platform.isAndroid) {
         await _loadAvailableProviders();
         await OpenWearablesHealthSdk.setSyncNotification(
-          title: 'ForeverBetter Connect',
+          title: 'wellnizz',
           text: 'Health sync in progress',
         );
       }
@@ -385,7 +387,7 @@ class _HomePageState extends State<HomePage> {
         return;
       }
 
-      // The ForeverBetter API issues short-lived OTP sessions. Exchange this
+      // The wellnizz API issues short-lived OTP sessions. Exchange this
       // one for a scoped durable mobile key so the SDK can sync in the
       // background without relying on the retired refresh-token flow.
       final keyResponse = await http.post(
@@ -395,7 +397,7 @@ class _HomePageState extends State<HomePage> {
           'Authorization': 'Bearer $accessToken',
         },
         body: jsonEncode({
-          'name': 'ForeverBetter Connect mobile key',
+          'name': 'wellnizz mobile key',
           'tier': 'free',
           'intended_use': 'mobile_sync',
           'enabled_endpoints': ['connections.sync'],
@@ -411,7 +413,7 @@ class _HomePageState extends State<HomePage> {
         return;
       }
 
-      // Configure SDK with the ForeverBetter host
+      // Configure SDK with the wellnizz host
       await OpenWearablesHealthSdk.configure();
       _checkStatus();
 
@@ -428,6 +430,7 @@ class _HomePageState extends State<HomePage> {
       if (Platform.isAndroid) {
         await _loadAvailableProviders();
       }
+      unawaited(_fulfillAgentSyncRequest());
     } catch (e, stackTrace) {
       _setStatus('Connection failed: $e');
       Sentry.captureException(
@@ -479,6 +482,45 @@ class _HomePageState extends State<HomePage> {
       Sentry.captureException(e, stackTrace: stackTrace, hint: Hint.withMap({'operation': 'signOut'}));
     } finally {
       setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _fulfillAgentSyncRequest() async {
+    if (!Platform.isAndroid || _agentSyncPrompted) return;
+    try {
+      final credentials = await OpenWearablesHealthSdk.getStoredCredentials();
+      final userId = credentials['userId'] as String?;
+      final apiKey = (credentials['apiKey'] as String?) ?? (credentials['accessToken'] as String?);
+      if (userId == null || userId.isEmpty || apiKey == null || apiKey.isEmpty) return;
+      final response = await http.get(
+        Uri.parse('$_apiHost/api/v1/sdk/users/${Uri.encodeComponent(userId)}/sync-request'),
+        headers: {'Authorization': 'Bearer $apiKey'},
+      );
+      if (!mounted || response.statusCode != 200 || _agentSyncPrompted) return;
+      final body = jsonDecode(response.body);
+      final deviceSync = body is Map<String, dynamic> ? body['device_sync'] : null;
+      final status = deviceSync is Map<String, dynamic> ? deviceSync['status'] : null;
+      if (status != 'waiting_for_phone') return;
+      _agentSyncPrompted = true;
+      _setStatus('Your agent asked to sync Health Connect');
+      final authorized = await OpenWearablesHealthSdk.requestAuthorization(types: HealthDataType.values);
+      if (!mounted) return;
+      setState(() => _isAuthorized = authorized);
+      if (!authorized) {
+        _setStatus('Health Connect permission is needed before the phone can upload');
+        return;
+      }
+      final started = await OpenWearablesHealthSdk.startBackgroundSync(syncDaysBack: _syncDaysBack);
+      if (!mounted) return;
+      setState(() => _isSyncing = started);
+      _setStatus(started ? 'Uploading Health Connect after your approval' : 'Could not start the Health Connect upload');
+    } catch (e, stackTrace) {
+      debugPrint('Agent sync request check failed: $e');
+      Sentry.captureException(
+        e,
+        stackTrace: stackTrace,
+        hint: Hint.withMap({'operation': 'fulfillAgentSyncRequest'}),
+      );
     }
   }
 
@@ -568,10 +610,7 @@ class _HomePageState extends State<HomePage> {
             expandedHeight: 100,
             backgroundColor: OWColors.background,
             flexibleSpace: FlexibleSpaceBar(
-              title: const Text(
-                'ForeverBetter Connect',
-                style: TextStyle(color: OWColors.textPrimary, fontSize: 20, fontWeight: FontWeight.w600),
-              ),
+              title: const WellnizzWordmark(fontSize: 20, markSize: 19),
               titlePadding: const EdgeInsets.only(left: 20, bottom: 16),
             ),
             actions: [
@@ -868,10 +907,10 @@ class _HomePageState extends State<HomePage> {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: (isSelected ? OWColors.accentIndigo : OWColors.textMuted).withValues(alpha: 0.15),
+                color: (isSelected ? OWColors.accent : OWColors.textMuted).withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(iconData, color: isSelected ? OWColors.accentIndigo : OWColors.textMuted, size: 20),
+              child: Icon(iconData, color: isSelected ? OWColors.accent : OWColors.textMuted, size: 20),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -900,8 +939,8 @@ class _HomePageState extends State<HomePage> {
               height: 24,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: isSelected ? OWColors.accentIndigo : Colors.transparent,
-                border: Border.all(color: isSelected ? OWColors.accentIndigo : OWColors.textFooter, width: 2),
+                color: isSelected ? OWColors.accent : Colors.transparent,
+                border: Border.all(color: isSelected ? OWColors.accent : OWColors.textFooter, width: 2),
               ),
               child: isSelected ? const Icon(Icons.check, size: 16, color: Colors.white) : null,
             ),
@@ -1021,9 +1060,9 @@ class _HomePageState extends State<HomePage> {
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: isSelected ? OWColors.accentIndigo : OWColors.surfaceLight,
+          color: isSelected ? OWColors.accent : OWColors.surfaceLight,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: isSelected ? OWColors.accentIndigo : OWColors.border),
+          border: Border.all(color: isSelected ? OWColors.accent : OWColors.border),
         ),
         child: Text(
           label,
@@ -1067,7 +1106,7 @@ class _HomePageState extends State<HomePage> {
             _buildDivider(),
             _buildActionTile(
               icon: CupertinoIcons.arrow_2_circlepath,
-              iconColor: OWColors.accentIndigo,
+              iconColor: OWColors.accent,
               title: 'Sync Now',
               subtitle: 'Force an immediate sync',
               onTap: _syncNow,
@@ -1345,4 +1384,79 @@ class _LogItem extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The wellnizz wordmark: the brand mark (three signal lines merging into one)
+/// followed by "well" in ink and "nizz" in the brand red. Mirrors the website
+/// wordmark (Mark.tsx + the two-tone text in the site header).
+class WellnizzWordmark extends StatelessWidget {
+  const WellnizzWordmark({super.key, this.fontSize = 20, this.markSize = 19});
+
+  final double fontSize;
+  final double markSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        CustomPaint(
+          size: Size(markSize, markSize),
+          painter: _WellnizzMarkPainter(),
+        ),
+        SizedBox(width: markSize * 0.42),
+        Text.rich(
+          TextSpan(
+            style: TextStyle(
+              fontSize: fontSize,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.5,
+              color: OWColors.textPrimary,
+            ),
+            children: const [
+              TextSpan(text: 'well'),
+              TextSpan(text: 'nizz', style: TextStyle(color: OWColors.accent)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Renders the brand mark on the website's 24px stroke grid (see BRAND.md):
+/// three signal lines (genetics, biomarkers, wearables) merging into one.
+class _WellnizzMarkPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.width / 24.0;
+    final paint = Paint()
+      ..color = OWColors.accent
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4 * scale
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    Offset p(double x, double y) => Offset(x * scale, y * scale);
+
+    final path = Path()
+      // M3 5 C9 5 9 12 13 12
+      ..moveTo(p(3, 5).dx, p(3, 5).dy)
+      ..cubicTo(p(9, 5).dx, p(9, 5).dy, p(9, 12).dx, p(9, 12).dy, p(13, 12).dx, p(13, 12).dy)
+      // M3 12 H13
+      ..moveTo(p(3, 12).dx, p(3, 12).dy)
+      ..lineTo(p(13, 12).dx, p(13, 12).dy)
+      // M3 19 C9 19 9 12 13 12
+      ..moveTo(p(3, 19).dx, p(3, 19).dy)
+      ..cubicTo(p(9, 19).dx, p(9, 19).dy, p(9, 12).dx, p(9, 12).dy, p(13, 12).dx, p(13, 12).dy)
+      // M13 12 H21
+      ..moveTo(p(13, 12).dx, p(13, 12).dy)
+      ..lineTo(p(21, 12).dx, p(21, 12).dy);
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_WellnizzMarkPainter oldDelegate) => false;
 }

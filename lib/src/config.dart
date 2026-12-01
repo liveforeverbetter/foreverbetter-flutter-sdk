@@ -4,10 +4,13 @@ class OpenWearablesHealthSdkConfig {
 
   /// The default host used when none is provided to `configure()`.
   ///
-  /// This is the hosted ForeverBetter health API. Apps built on ForeverBetter
-  /// do not need to pass a host; point elsewhere only for self-hosted or
-  /// custom OpenWearables backends.
-  static const String defaultHost = 'https://api.foreverbetter.xyz';
+  /// This is the hosted wellnizz health API. Apps built on wellnizz
+  /// do not need to pass a host; point elsewhere only for a self-hosted sync
+  /// service.
+  ///
+  /// The wellnizz API accepts the SDK's `/api/v1/...` sync envelope and
+  /// writes it directly to the user's account.
+  static const String defaultHost = 'https://app.wellnizz.com';
 
   /// The host URL for the API (e.g. `https://api.example.com`).
   ///

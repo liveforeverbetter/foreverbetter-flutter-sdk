@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate Google Play Store graphics for ForeverBetter Connect.
+"""Generate Google Play Store graphics for wellnizz.
 
 Brand palette (from website/src/app/globals.css):
   paper  #fbf8f4   ink #080808   accent #b51730
@@ -8,12 +8,12 @@ Outputs into ./ (run from play-assets dir).
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import math, os
 
-PAPER = (251, 248, 244)
+PAPER = (251, 249, 245)
 PAPER2 = (246, 241, 235)
-INK = (8, 8, 8)
-ACCENT = (181, 23, 48)
-ACCENT_DK = (140, 16, 36)
-MUTED = (95, 92, 87)
+INK = (14, 14, 14)
+ACCENT = (223, 30, 57)
+ACCENT_DK = (179, 18, 43)
+MUTED = (107, 103, 95)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -101,7 +101,7 @@ def make_feature(path, w=1024, h=500):
     # title
     tf = font(int(H * 0.15), bold=True)
     sf = font(int(H * 0.062), bold=False)
-    d.text((int(W * 0.07), int(H * 0.30)), "ForeverBetter", font=tf, fill=PAPER)
+    d.text((int(W * 0.07), int(H * 0.30)), "wellnizz", font=tf, fill=PAPER)
     d.text((int(W * 0.07), int(H * 0.30 + H * 0.155)), "Connect", font=tf, fill=ACCENT)
     d.text((int(W * 0.07), int(H * 0.70)),
            "Sync your Health Connect data, securely.", font=sf, fill=(210, 205, 198))
@@ -128,7 +128,7 @@ def make_screenshot(path, kind, w=1080, h=2160):
     d.text((pad, 40), "9:41", font=font(34, bold=True), fill=INK)
     d.text((w - pad - 120, 40), "5G  100%", font=sf_small, fill=MUTED)
     # header
-    d.text((pad, 150), "ForeverBetter", font=font(64, bold=True), fill=INK)
+    d.text((pad, 150), "wellnizz", font=font(64, bold=True), fill=INK)
     d.text((pad, 226), "Connect", font=font(64, bold=True), fill=ACCENT)
 
     title_f = font(52, bold=True)
@@ -141,7 +141,7 @@ def make_screenshot(path, kind, w=1080, h=2160):
         rounded_panel(d, [pad, y, w - pad, y + 640], 40, (255, 255, 255), (229, 221, 212), 2)
         d.text((pad + 50, y + 50), "Host", font=label_f, fill=MUTED)
         rounded_panel(d, [pad + 50, y + 100, w - pad - 50, y + 200], 20, PAPER2, (229, 221, 212), 2)
-        d.text((pad + 80, y + 130), "https://api.foreverbetter.xyz", font=body_f, fill=INK)
+        d.text((pad + 80, y + 130), "app.wellnizz.com", font=body_f, fill=INK)
         d.text((pad + 50, y + 250), "Sign-in code", font=label_f, fill=MUTED)
         rounded_panel(d, [pad + 50, y + 300, w - pad - 50, y + 400], 20, PAPER2, (229, 221, 212), 2)
         d.text((pad + 80, y + 330), "••••••••", font=body_f, fill=INK)
