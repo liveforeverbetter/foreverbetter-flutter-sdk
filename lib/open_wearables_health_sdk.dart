@@ -462,6 +462,17 @@ class OpenWearablesHealthSdk {
     await _platform.setSyncNotification(title: title, text: text);
   }
 
+  /// Returns whether Android Health Connect background read access is granted.
+  static Future<bool> hasBackgroundReadPermission() async {
+    return _platform.hasBackgroundReadPermission();
+  }
+
+  /// Requests Android Health Connect background read access so Garmin and other
+  /// Health Connect sources continue syncing automatically in the background.
+  static Future<bool> requestBackgroundReadPermission() async {
+    return _platform.requestBackgroundReadPermission();
+  }
+
   // MARK: - Logging
 
   /// Returns the current log level.

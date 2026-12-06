@@ -155,6 +155,13 @@ abstract class OpenWearablesHealthSdkPlatform extends PlatformInterface {
     throw UnimplementedError('setSyncNotification() has not been implemented.');
   }
 
+  /// Returns true if Android Health Connect background read permission is granted
+  /// (always true on iOS or devices where background read is not gated).
+  Future<bool> hasBackgroundReadPermission() async => true;
+
+  /// Requests Android Health Connect background read permission (`READ_HEALTH_DATA_IN_BACKGROUND`).
+  Future<bool> requestBackgroundReadPermission() async => true;
+
   // MARK: - Logging
 
   /// Sets the native SDK log level.

@@ -177,6 +177,18 @@ class MethodChannelOpenWearablesHealthSdk extends OpenWearablesHealthSdkPlatform
   }
 
   @override
+  Future<bool> hasBackgroundReadPermission() async {
+    final result = await _channel.invokeMethod<bool>('hasBackgroundReadPermission');
+    return result == true;
+  }
+
+  @override
+  Future<bool> requestBackgroundReadPermission() async {
+    final result = await _channel.invokeMethod<bool>('requestBackgroundReadPermission');
+    return result == true;
+  }
+
+  @override
   Future<void> setLogLevel({required String level}) async {
     await _channel.invokeMethod<void>('setLogLevel', {'level': level});
   }

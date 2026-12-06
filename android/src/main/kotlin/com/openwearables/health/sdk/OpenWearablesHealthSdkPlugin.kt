@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -47,6 +48,7 @@ class OpenWearablesHealthSdkPlugin : FlutterPlugin, MethodCallHandler, ActivityA
     private var pendingHistoryPermissionResult: CompletableDeferred<Set<String>>? = null
     private var historyPermissionLauncherRegistered = false
     private var lifecycleObserverRegistered = false
+    private var lastForegroundCatchupMs: Long = 0L
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
     // -----------------------------------------------------------------------
@@ -125,7 +127,24 @@ class OpenWearablesHealthSdkPlugin : FlutterPlugin, MethodCallHandler, ActivityA
     }
 
     override fun onStart(owner: LifecycleOwner) {
-        sdk?.onForeground()
+        val current = sdk ?: return
+        current.onForeground()
+        // When background sync is enabled, also run a throttled catch-up sync on foreground resume
+        // so fresh Garmin -> Health Connect updates upload immediately even if OEM battery rules delayed WorkManager.
+        if (current.isSessionValid() && current.isSyncActive()) {
+            val now = System.currentTimeMillis()
+            if (now - lastForegroundCatchupMs >= 15L * 60L * 1000L) {
+                lastForegroundCatchupMs = now
+                scope.launch {
+                    try {
+                        current.syncNow()
+                        Log.i(TAG, "Triggered automatic foreground catch-up sync")
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Foreground catch-up sync skipped: ${e.message}")
+                    }
+                }
+            }
+        }
     }
 
     override fun onStop(owner: LifecycleOwner) {
@@ -194,6 +213,8 @@ class OpenWearablesHealthSdkPlugin : FlutterPlugin, MethodCallHandler, ActivityA
             "getAvailableProviders" -> result.success(s.getAvailableProviders())
             "setSyncNotification" -> handleSetSyncNotification(s, call, result)
             "setLogLevel" -> handleSetLogLevel(s, call, result)
+            "hasBackgroundReadPermission" -> handleHasBackgroundReadPermission(result)
+            "requestBackgroundReadPermission" -> handleRequestBackgroundReadPermission(result)
             else -> result.notImplemented()
         }
     }
@@ -275,28 +296,45 @@ class OpenWearablesHealthSdkPlugin : FlutterPlugin, MethodCallHandler, ActivityA
 
         scope.launch {
             try {
-                if (selectedProviderId == "google" && (syncDaysBack == null || syncDaysBack > 30)) {
-                    val historyWasAlreadyGranted = hasHealthConnectHistoryPermission()
-                    if (!requestHealthConnectHistoryPermission()) {
-                        result.error(
-                            "history_access_required",
-                            "Allow 'access past data' in Health Connect to sync more than 30 days of history.",
-                            null
-                        )
-                        return@launch
+                if (selectedProviderId == "google") {
+                    val needHistory = syncDaysBack == null || syncDaysBack > 30
+                    val historyWasAlreadyGranted = !needHistory || hasHealthConnectHistoryPermission()
+                    val backgroundSupported = isHealthConnectBackgroundReadSupported()
+                    val permissionsToRequest = buildSet {
+                        if (needHistory) add(HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY)
+                        if (backgroundSupported) add(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
                     }
-                    // A previous 30-day sync has incremental anchors and a completed
-                    // initial-sync marker. Once the user extends consent, discard
-                    // only those cursors so WorkManager performs the requested
-                    // historical export rather than continuing from yesterday.
-                    if (!historyWasAlreadyGranted) {
-                        sdk.resetAnchors()
-                        Log.i(TAG, "Health Connect history access granted; reset anchors for full historical export")
+                    if (permissionsToRequest.isNotEmpty()) {
+                        val granted = requestHealthConnectSpecialPermissions(permissionsToRequest)
+                        if (needHistory && HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY !in granted) {
+                            result.error(
+                                "history_access_required",
+                                "Allow 'access past data' in Health Connect to sync more than 30 days of history.",
+                                null
+                            )
+                            return@launch
+                        }
+                        if (backgroundSupported && HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND !in granted) {
+                            result.error(
+                                "background_access_required",
+                                "Allow 'Read data in background' in Health Connect so Garmin and wearable updates sync automatically.",
+                                null
+                            )
+                            return@launch
+                        }
+                        // A previous 30-day sync has incremental anchors and a completed
+                        // initial-sync marker. Once the user extends consent, discard
+                        // only those cursors so WorkManager performs the requested
+                        // historical export rather than continuing from yesterday.
+                        if (needHistory && !historyWasAlreadyGranted) {
+                            sdk.resetAnchors()
+                            Log.i(TAG, "Health Connect history access granted; reset anchors for full historical export")
+                        }
                     }
                 }
                 sdk.startBackgroundSync(syncDaysBack)
                 // Only report an active sync once the required Health Connect
-                // consent has been granted and the native worker is scheduled.
+                // consent (including background read) has been granted and the native worker is scheduled.
                 result.success(true)
             } catch (e: Exception) {
                 Log.e(TAG, "Background sync error: ${e.message}", e)
@@ -376,26 +414,41 @@ class OpenWearablesHealthSdkPlugin : FlutterPlugin, MethodCallHandler, ActivityA
         historyPermissionLauncherRegistered = false
     }
 
-    private suspend fun requestHealthConnectHistoryPermission(): Boolean {
+    private fun isHealthConnectBackgroundReadSupported(): Boolean {
         if (HealthConnectClient.getSdkStatus(applicationContext) != HealthConnectClient.SDK_AVAILABLE) {
-            Log.w(TAG, "Health Connect is not available for historical-read authorization")
             return false
         }
+        return try {
+            HealthConnectClient.getOrCreate(applicationContext)
+                .features
+                .getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) ==
+                HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to query Health Connect background read feature: ${e.message}")
+            false
+        }
+    }
+
+    private suspend fun requestHealthConnectSpecialPermissions(requested: Set<String>): Set<String> {
+        if (HealthConnectClient.getSdkStatus(applicationContext) != HealthConnectClient.SDK_AVAILABLE) {
+            Log.w(TAG, "Health Connect is not available for special read authorization")
+            return emptySet()
+        }
         val client = HealthConnectClient.getOrCreate(applicationContext)
-        val historyPermission = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
         val existing = client.permissionController.getGrantedPermissions()
-        if (historyPermission in existing) return true
+        val missing = requested - existing
+        if (missing.isEmpty()) return existing
 
         val launcher = historyPermissionLauncher
         if (launcher == null) {
-            Log.w(TAG, "Health Connect history permission launcher is not available")
-            return false
+            Log.w(TAG, "Health Connect permission launcher is not available")
+            return existing
         }
         val deferred = CompletableDeferred<Set<String>>()
         pendingHistoryPermissionResult = deferred
         return try {
-            launcher.launch(setOf(historyPermission))
-            historyPermission in (existing + deferred.await())
+            launcher.launch(missing)
+            existing + deferred.await()
         } finally {
             pendingHistoryPermissionResult = null
         }
@@ -405,6 +458,41 @@ class OpenWearablesHealthSdkPlugin : FlutterPlugin, MethodCallHandler, ActivityA
         if (HealthConnectClient.getSdkStatus(applicationContext) != HealthConnectClient.SDK_AVAILABLE) return false
         return HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in
             HealthConnectClient.getOrCreate(applicationContext).permissionController.getGrantedPermissions()
+    }
+
+    private suspend fun hasHealthConnectBackgroundReadPermission(): Boolean {
+        if (selectedProviderId != "google") return true
+        if (!isHealthConnectBackgroundReadSupported()) return true
+        return HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in
+            HealthConnectClient.getOrCreate(applicationContext).permissionController.getGrantedPermissions()
+    }
+
+    private fun handleHasBackgroundReadPermission(result: Result) {
+        scope.launch {
+            try {
+                result.success(hasHealthConnectBackgroundReadPermission())
+            } catch (e: Exception) {
+                Log.w(TAG, "hasBackgroundReadPermission check failed: ${e.message}")
+                result.success(false)
+            }
+        }
+    }
+
+    private fun handleRequestBackgroundReadPermission(result: Result) {
+        scope.launch {
+            try {
+                if (selectedProviderId != "google" || !isHealthConnectBackgroundReadSupported()) {
+                    result.success(true)
+                    return@launch
+                }
+                val granted = requestHealthConnectSpecialPermissions(
+                    setOf(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
+                )
+                result.success(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in granted)
+            } catch (e: Exception) {
+                result.error("background_permission_failed", e.message, null)
+            }
+        }
     }
 
     private fun handleSetSyncNotification(sdk: OpenWearablesHealthSDK, call: MethodCall, result: Result) {

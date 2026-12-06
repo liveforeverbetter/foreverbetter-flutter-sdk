@@ -243,6 +243,20 @@ class _HomePageState extends State<HomePage> {
           title: 'wellnizz',
           text: 'Health sync in progress',
         );
+        // Existing users who enabled background sync before READ_HEALTH_DATA_IN_BACKGROUND
+        // was declared need one-time consent so WorkManager can read Garmin updates in the background.
+        if (hasUserId && hasAccessToken && wasSyncActive) {
+          final hasBg = await OpenWearablesHealthSdk.hasBackgroundReadPermission();
+          if (!hasBg) {
+            final granted = await OpenWearablesHealthSdk.requestBackgroundReadPermission();
+            if (granted) {
+              await OpenWearablesHealthSdk.startBackgroundSync(syncDaysBack: _syncDaysBack);
+              _setStatus('Background sync upgraded for automatic updates');
+            } else {
+              _setStatus('Allow background access in Health Connect for automatic Garmin sync');
+            }
+          }
+        }
       }
     } catch (e, stackTrace) {
       debugPrint('Auto-configure failed: $e');
