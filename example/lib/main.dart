@@ -137,6 +137,10 @@ class _HomePageState extends State<HomePage> {
   List<AvailableProvider> _availableProviders = [];
   String? _selectedProviderId;
 
+  // Weekly Sunday health briefing notification
+  bool _weeklyBriefingEnabled = false;
+  String _weeklyBriefingTarget = 'dashboard'; // dashboard | claude | chatgpt
+
   @override
   void initState() {
     super.initState();
@@ -234,6 +238,7 @@ class _HomePageState extends State<HomePage> {
         _setStatus('Session restored');
       }
       if (hasUserId && hasAccessToken) {
+        await _loadWeeklyBriefingStatus();
         unawaited(_fulfillAgentSyncRequest());
       }
 
@@ -444,6 +449,7 @@ class _HomePageState extends State<HomePage> {
       if (Platform.isAndroid) {
         await _loadAvailableProviders();
       }
+      await _loadWeeklyBriefingStatus();
       unawaited(_fulfillAgentSyncRequest());
     } catch (e, stackTrace) {
       _setStatus('Connection failed: $e');
@@ -481,6 +487,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _signOut() async {
     setState(() => _isLoading = true);
     try {
+      await OpenWearablesHealthSdk.cancelWeeklyBriefingNotification();
       await OpenWearablesHealthSdk.signOut();
       Sentry.configureScope((scope) => scope.setUser(null));
       _setStatus('Signed out');
@@ -488,6 +495,7 @@ class _HomePageState extends State<HomePage> {
       setState(() {
         _isAuthorized = false;
         _isSyncing = false;
+        _weeklyBriefingEnabled = false;
         _otpSent = false;
         _otpController.clear();
       });
@@ -653,6 +661,8 @@ class _HomePageState extends State<HomePage> {
                       const SizedBox(height: 16),
                     ],
                     if (_isAuthorized && !_isSyncing) ...[_buildSyncRangeSection()],
+                    _buildWeeklyBriefingSection(),
+                    const SizedBox(height: 16),
                     _buildActionsSection(),
                   ],
 
@@ -1086,6 +1096,133 @@ class _HomePageState extends State<HomePage> {
             color: isSelected ? Colors.white : OWColors.textSecondary,
           ),
         ),
+      ),
+    );
+  }
+
+  Future<void> _loadWeeklyBriefingStatus() async {
+    try {
+      final status = await OpenWearablesHealthSdk.getWeeklyBriefingNotificationStatus();
+      if (!mounted) return;
+      setState(() {
+        _weeklyBriefingEnabled = status['enabled'] == true;
+        final target = status['tapTarget'] as String?;
+        if (target == 'dashboard' || target == 'claude' || target == 'chatgpt') {
+          _weeklyBriefingTarget = target!;
+        }
+      });
+    } catch (e) {
+      debugPrint('Failed to load weekly briefing status: $e');
+    }
+  }
+
+  Future<void> _toggleWeeklyBriefing(bool enabled) async {
+    try {
+      if (enabled) {
+        final creds = await OpenWearablesHealthSdk.getStoredCredentials();
+        final scheduled = await OpenWearablesHealthSdk.scheduleWeeklyBriefingNotification(
+          host: (creds['host'] as String?) ?? _apiHost,
+          userId: creds['userId'] as String?,
+          apiKey: creds['apiKey'] as String?,
+          tapTarget: _weeklyBriefingTarget,
+        );
+        if (!mounted) return;
+        setState(() => _weeklyBriefingEnabled = scheduled);
+        _setStatus(
+          scheduled
+              ? 'Sunday 9:00 AM briefing enabled (opens ${_weeklyBriefingTargetLabel(_weeklyBriefingTarget)})'
+              : 'Allow notifications in Settings to enable weekly briefings',
+        );
+      } else {
+        await OpenWearablesHealthSdk.cancelWeeklyBriefingNotification();
+        if (!mounted) return;
+        setState(() => _weeklyBriefingEnabled = false);
+        _setStatus('Weekly briefing notifications paused');
+      }
+    } catch (e) {
+      _setStatus('Could not update weekly briefing: $e');
+    }
+  }
+
+  Future<void> _selectWeeklyBriefingTarget(String target) async {
+    setState(() => _weeklyBriefingTarget = target);
+    if (_weeklyBriefingEnabled) {
+      await _toggleWeeklyBriefing(true);
+    }
+  }
+
+  String _weeklyBriefingTargetLabel(String target) {
+    return switch (target) {
+      'claude' => 'Claude',
+      'chatgpt' => 'ChatGPT',
+      _ => 'Dashboard',
+    };
+  }
+
+  Widget _buildWeeklyBriefingSection() {
+    return Container(
+      decoration: BoxDecoration(
+        color: OWColors.surface.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: OWColors.border),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 16, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: const [
+                    Text(
+                      'WEEKLY SUNDAY BRIEFING',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: OWColors.textMuted,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      'Sunday 9:00 AM wearable & Biological Age summary',
+                      style: TextStyle(fontSize: 14, color: OWColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              CupertinoSwitch(
+                value: _weeklyBriefingEnabled,
+                activeTrackColor: OWColors.accent,
+                onChanged: _toggleWeeklyBriefing,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Tap notification to open:',
+            style: TextStyle(fontSize: 13, color: OWColors.textMuted),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final option in const [
+                (id: 'dashboard', label: 'Dashboard'),
+                (id: 'claude', label: 'Claude'),
+                (id: 'chatgpt', label: 'ChatGPT'),
+              ])
+                _buildRangeChip(
+                  label: option.label,
+                  isSelected: _weeklyBriefingTarget == option.id,
+                  onTap: () => _selectWeeklyBriefingTarget(option.id),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

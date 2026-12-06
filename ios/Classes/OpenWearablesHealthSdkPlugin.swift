@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UserNotifications
 import OpenWearablesHealthSDK
 
 /// Flutter plugin wrapper that delegates all functionality to OpenWearablesHealthSDK.
@@ -186,9 +187,106 @@ public class OpenWearablesHealthSdkPlugin: NSObject, FlutterPlugin, FlutterStrea
         case "setSyncNotification":
             result(nil)
 
+        case "scheduleWeeklyBriefingNotification":
+            handleScheduleWeeklyBriefing(call: call, result: result)
+
+        case "cancelWeeklyBriefingNotification":
+            handleCancelWeeklyBriefing(result: result)
+
+        case "getWeeklyBriefingNotificationStatus":
+            handleGetWeeklyBriefingStatus(result: result)
+
         default:
             result(FlutterMethodNotImplemented)
         }
+    }
+
+    // MARK: - Weekly Sunday Health Briefing Notifications
+
+    private let weeklyNotifId = "wellnizz_weekly_briefing"
+    private let weeklyEnabledKey = "wellnizz_weekly_briefing_enabled"
+    private let weeklyTargetKey = "wellnizz_weekly_briefing_target"
+    private let weeklyWeekdayKey = "wellnizz_weekly_briefing_weekday"
+    private let weeklyHourKey = "wellnizz_weekly_briefing_hour"
+    private let weeklyMinuteKey = "wellnizz_weekly_briefing_minute"
+
+    private func handleScheduleWeeklyBriefing(call: FlutterMethodCall, result: @escaping FlutterResult) {
+        let args = call.arguments as? [String: Any] ?? [:]
+        let host = (args["host"] as? String ?? "https://app.wellnizz.com").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let tapTarget = args["tapTarget"] as? String ?? "dashboard"
+        let weekday = args["weekday"] as? Int ?? 1 // 1 = Sunday in Apple DateComponents
+        let hour = args["hour"] as? Int ?? 9
+        let minute = args["minute"] as? Int ?? 0
+
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
+            if let error = error {
+                DispatchQueue.main.async {
+                    result(FlutterError(code: "notification_permission_error", message: error.localizedDescription, details: nil))
+                }
+                return
+            }
+            guard granted else {
+                DispatchQueue.main.async { result(false) }
+                return
+            }
+
+            let prompt = "Run my weekly Wellnizz health review via get_health_briefing. Start with any pending_notifications, summarize my 7-day wearable recovery trends and Biological Age progress, and give me 1-3 clear next steps for this week."
+            let encodedPrompt = prompt.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+            let deepLink: String
+            switch tapTarget {
+            case "claude": deepLink = "https://claude.ai/new?q=\(encodedPrompt)"
+            case "chatgpt": deepLink = "https://chatgpt.com/?q=\(encodedPrompt)"
+            default: deepLink = "\(host)/dashboard"
+            }
+
+            let content = UNMutableNotificationContent()
+            content.title = "Your weekly Wellnizz briefing is ready"
+            content.body = "Tap to review your 7-day wearable trends, Biological Age, and next steps."
+            content.sound = .default
+            content.userInfo = ["deepLink": deepLink, "tapTarget": tapTarget]
+
+            var components = DateComponents()
+            components.weekday = weekday
+            components.hour = hour
+            components.minute = minute
+            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
+            let request = UNNotificationRequest(identifier: self.weeklyNotifId, content: content, trigger: trigger)
+
+            center.removePendingNotificationRequests(withIdentifiers: [self.weeklyNotifId])
+            center.add(request) { addError in
+                DispatchQueue.main.async {
+                    if let addError = addError {
+                        result(FlutterError(code: "schedule_failed", message: addError.localizedDescription, details: nil))
+                    } else {
+                        let defaults = UserDefaults.standard
+                        defaults.set(true, forKey: self.weeklyEnabledKey)
+                        defaults.set(tapTarget, forKey: self.weeklyTargetKey)
+                        defaults.set(weekday, forKey: self.weeklyWeekdayKey)
+                        defaults.set(hour, forKey: self.weeklyHourKey)
+                        defaults.set(minute, forKey: self.weeklyMinuteKey)
+                        result(true)
+                    }
+                }
+            }
+        }
+    }
+
+    private func handleCancelWeeklyBriefing(result: @escaping FlutterResult) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [weeklyNotifId])
+        UserDefaults.standard.set(false, forKey: weeklyEnabledKey)
+        result(nil)
+    }
+
+    private func handleGetWeeklyBriefingStatus(result: @escaping FlutterResult) {
+        let defaults = UserDefaults.standard
+        result([
+            "enabled": defaults.bool(forKey: weeklyEnabledKey),
+            "tapTarget": defaults.string(forKey: weeklyTargetKey) ?? "dashboard",
+            "weekday": defaults.object(forKey: weeklyWeekdayKey) as? Int ?? 1,
+            "hour": defaults.object(forKey: weeklyHourKey) as? Int ?? 9,
+            "minute": defaults.object(forKey: weeklyMinuteKey) as? Int ?? 0,
+        ])
     }
     
     // MARK: - FlutterStreamHandler (Log channel)

@@ -189,6 +189,42 @@ class MethodChannelOpenWearablesHealthSdk extends OpenWearablesHealthSdkPlatform
   }
 
   @override
+  Future<bool> scheduleWeeklyBriefingNotification({
+    String? host,
+    String? userId,
+    String? apiKey,
+    String tapTarget = 'dashboard',
+    int weekday = 1,
+    int hour = 9,
+    int minute = 0,
+  }) async {
+    final result = await _channel.invokeMethod<bool>('scheduleWeeklyBriefingNotification', {
+      if (host != null) 'host': host,
+      if (userId != null) 'userId': userId,
+      if (apiKey != null) 'apiKey': apiKey,
+      'tapTarget': tapTarget,
+      'weekday': weekday,
+      'hour': hour,
+      'minute': minute,
+    });
+    return result == true;
+  }
+
+  @override
+  Future<void> cancelWeeklyBriefingNotification() async {
+    await _channel.invokeMethod<void>('cancelWeeklyBriefingNotification');
+  }
+
+  @override
+  Future<Map<String, dynamic>> getWeeklyBriefingNotificationStatus() async {
+    final result = await _channel.invokeMethod<Map<Object?, Object?>>('getWeeklyBriefingNotificationStatus');
+    if (result == null) {
+      return const {'enabled': false, 'tapTarget': 'dashboard', 'weekday': 1, 'hour': 9, 'minute': 0};
+    }
+    return result.map((key, value) => MapEntry(key as String, value));
+  }
+
+  @override
   Future<void> setLogLevel({required String level}) async {
     await _channel.invokeMethod<void>('setLogLevel', {'level': level});
   }

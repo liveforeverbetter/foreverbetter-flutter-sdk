@@ -496,6 +496,43 @@ class OpenWearablesHealthSdk {
     _updateLogSubscription();
   }
 
+  // MARK: - Weekly Sunday Health Briefing Notifications
+
+  /// Schedules a recurring weekly Sunday morning Wellnizz briefing notification.
+  ///
+  /// On Android, WorkManager fetches live summary metrics from
+  /// `/users/:userId/weekly-briefing-notification` before posting the notification.
+  /// Tapping opens [tapTarget] (`dashboard`, `claude`, or `chatgpt`).
+  static Future<bool> scheduleWeeklyBriefingNotification({
+    String? host,
+    String? userId,
+    String? apiKey,
+    String tapTarget = 'dashboard',
+    int weekday = 1,
+    int hour = 9,
+    int minute = 0,
+  }) {
+    return _platform.scheduleWeeklyBriefingNotification(
+      host: host ?? _config?.host,
+      userId: userId ?? _currentUser?.userId,
+      apiKey: apiKey,
+      tapTarget: tapTarget,
+      weekday: weekday,
+      hour: hour,
+      minute: minute,
+    );
+  }
+
+  /// Cancels the recurring weekly Sunday briefing notification.
+  static Future<void> cancelWeeklyBriefingNotification() {
+    return _platform.cancelWeeklyBriefingNotification();
+  }
+
+  /// Returns current weekly briefing notification status (`enabled`, `tapTarget`, `weekday`, `hour`, `minute`).
+  static Future<Map<String, dynamic>> getWeeklyBriefingNotificationStatus() {
+    return _platform.getWeeklyBriefingNotificationStatus();
+  }
+
   static void _updateLogSubscription() {
     final shouldListen = switch (_logLevel) {
       OWLogLevel.none => false,

@@ -162,6 +162,30 @@ abstract class OpenWearablesHealthSdkPlatform extends PlatformInterface {
   /// Requests Android Health Connect background read permission (`READ_HEALTH_DATA_IN_BACKGROUND`).
   Future<bool> requestBackgroundReadPermission() async => true;
 
+  /// Schedules a recurring weekly Sunday morning Wellnizz health briefing notification
+  /// that opens [tapTarget] (`dashboard`, `claude`, or `chatgpt`) on tap.
+  Future<bool> scheduleWeeklyBriefingNotification({
+    String? host,
+    String? userId,
+    String? apiKey,
+    String tapTarget = 'dashboard',
+    int weekday = 1,
+    int hour = 9,
+    int minute = 0,
+  }) async => false;
+
+  /// Cancels the recurring weekly Sunday Wellnizz health briefing notification.
+  Future<void> cancelWeeklyBriefingNotification() async {}
+
+  /// Returns `{enabled, tapTarget, weekday, hour, minute}` for the weekly briefing notification.
+  Future<Map<String, dynamic>> getWeeklyBriefingNotificationStatus() async => const {
+    'enabled': false,
+    'tapTarget': 'dashboard',
+    'weekday': 1,
+    'hour': 9,
+    'minute': 0,
+  };
+
   // MARK: - Logging
 
   /// Sets the native SDK log level.
